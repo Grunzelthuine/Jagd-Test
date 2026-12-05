@@ -65,7 +65,7 @@ const CONFIG = {
     },
   },
   // Foto-Auswertung (Claude). Schlüssel als Secret ANTHROPIC_KEY. Admins dieser App und Konten mit Einzelrecht jagdtage.
-  ki: { app: 'thuine', modell: 'claude-opus-5-5', maxTokens: 3000, proTagUndPerson: 20, proTagGesamt: 60 },
+  ki: { app: 'thuine', modell: 'claude-opus-5-5', maxTokens: 8000, proTagUndPerson: 20, proTagGesamt: 60 },
 };
 /* ========================================================= */
 
@@ -545,7 +545,7 @@ async function kiErlegerliste(req, env, ctx) {
   const j = await r.json().catch(() => ({}));
   ctx.waitUntil(log(env, u, `Foto-Auswertung${r.ok ? '' : ' fehlgeschlagen'} (${zaehler[u.id]}/${K.proTagUndPerson} heute)`, { app: K.app }));
   if (!r.ok) fail(502, r.status === 401 ? 'Claude-Schlüssel im Server ungültig – bitte Sebastian Bescheid geben.' : `Claude-Fehler: ${j?.error?.message || r.status}`);
-  return json({ text: (j.content || []).filter(c => c.type === 'text').map(c => c.text).join(''), heute: zaehler[u.id], limit: K.proTagUndPerson });
+  return json({ text: (j.content || []).filter(c => c.type === 'text').map(c => c.text).join(''), stop: j.stop_reason || null, heute: zaehler[u.id], limit: K.proTagUndPerson });
 }
 
 /* ===================== Push (Web Push mit VAPID) ===================== */

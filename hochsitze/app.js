@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '1.15.5';
+const APP_VERSION = '1.16.0';
 /* Einstellungen je Installation (config.js): Konten-Server, Test-Umgebung */
 const CONF = self.JAGD_CFG || {};
 const LSP = CONF.lsPrefix || '';
@@ -550,8 +550,12 @@ function initMap() {
   $('#sunBadge').onclick = () => openSun();
   $('#measureBtn').onclick = () => (meas.on ? stopMeasure() : startMeasure());
   $('#measDone').onclick = () => stopMeasure();
-  $('#measClear').onclick = () => { meas.targets = []; drawMeasure(); };
-  $('#measStart').onclick = () => { meas.wait = 'start'; measInfo('<b>Neuen Startpunkt</b> in die Karte tippen (Hochsitz antippen = genau dort)'); };
+  $('#measClear').onclick = () => { if (meas.mode === 'flaeche') { meas.pts = []; meas.zu = false; } else meas.targets = []; drawMeasure(); };
+  $('#measStart').onclick = () => {
+    if (meas.mode === 'flaeche') { if (meas.zu) meas.zu = false; else meas.pts.pop(); drawMeasure(); return; }
+    meas.wait = 'start'; measInfo('<b>Neuen Startpunkt</b> in die Karte tippen (Hochsitz antippen = genau dort)');
+  };
+  $('#measMode').onclick = e => { const b = e.target.closest('button[data-m]'); if (b) setMeasMode(b.dataset.m); };
   map.on('click', e => { if (meas.on) measTap(e.latlng); });
   $('#locBtn').onclick = () => locate();
   $('#addBtn').onclick = () => openAddChoice();
@@ -682,7 +686,7 @@ function stopLocate() {
 
 
 /* ================= Entfernung messen (ab 1.2.0, nur auf dem Gerät, nichts wird gespeichert) ================= */
-const meas = { on: false, start: null, targets: [], layer: null, wait: false };
+const meas = { on: false, start: null, targets: [], layer: null, wait: false, mode: 'strecke', pts: [], zu: false };
 /** Klick auf Kartenobjekt: im Messmodus als Ziel/Start nehmen, sonst normal öffnen */
 function pick(e, fn, label) {
   if (!meas.on) { fn(); return; }
@@ -690,8 +694,9 @@ function pick(e, fn, label) {
   measTap(e.latlng || e.target.getLatLng(), label);
 }
 function startMeasure() {
-  meas.on = true; meas.targets = []; meas.start = null; meas.wait = false;
+  meas.on = true; meas.targets = []; meas.start = null; meas.wait = false; meas.pts = []; meas.zu = false;
   meas.layer = L.layerGroup().addTo(map);
+  meas.mode = 'strecke'; measModeUi();
   $('#measureBtn').classList.add('on'); $('#addBtn').hidden = true;
   $('#map').classList.add('measuring');
   const bar = $('#measBar'); bar.hidden = false;
@@ -713,8 +718,8 @@ function startMeasure() {
 }
 function stopMeasure() {
   meas.on = false; if (meas.layer) { map.removeLayer(meas.layer); meas.layer = null; }
-  meas.targets = []; meas.start = null;
-  $('#measureBtn').classList.remove('on'); $('#measBar').hidden = true; $('#map').classList.remove('measuring');
+  meas.targets = []; meas.start = null; meas.pts = []; meas.zu = false;
+  $('#measureBtn').classList.remove('on'); $('#measBar').hidden = true; $('#map').classList.remove('measuring', 'flaeche');
   $('#addBtn').hidden = !isAdmin();
 }
 function measInfo(txt) { $('#measTxt').innerHTML = txt; }
@@ -724,6 +729,7 @@ function setMeasStart(ll, label) {
   drawMeasure();
 }
 function measTap(ll, label) {
+  if (meas.mode === 'flaeche') { flTap(ll); return; }
   if (!meas.start || meas.wait === 'start') { setMeasStart(ll, label || 'Startpunkt'); return; }
   meas.targets.push({ lat: ll.lat, lng: ll.lng, label: label || '' });
   if (navigator.vibrate) navigator.vibrate(20);
@@ -731,6 +737,7 @@ function measTap(ll, label) {
 }
 function drawMeasure() {
   const L0 = meas.layer; if (!L0) return; L0.clearLayers();
+  if (meas.mode === 'flaeche') { drawFlaeche(); return; }
   const st = meas.start; if (!st) return;
   [50, 100, 150, 200].forEach(r => {
     L0.addLayer(L.circle([st.lat, st.lng], { radius: r, color: '#fff', weight: 1, opacity: .7, dashArray: '2 5', fill: false, interactive: false }));
@@ -751,6 +758,70 @@ function drawMeasure() {
   });
   const last = meas.targets[meas.targets.length - 1];
   measInfo(`Start: <b>${esc(st.label)}</b>${last ? ` · letztes Ziel <b>${distTxt(distM(st, last))}</b> · Ziel antippen = weg` : ' · Ziel in die Karte tippen'}`);
+}
+
+/* ---- Fläche messen (ab 1.16.0): Ecken antippen, Seitenlängen + Fläche in m²/ha – nichts wird gespeichert ---- */
+function measModeUi() {
+  const fl = meas.mode === 'flaeche';
+  document.querySelectorAll('#measMode button').forEach(b => b.classList.toggle('on', b.dataset.m === meas.mode));
+  $('#map').classList.toggle('flaeche', fl);
+  $('#measStart').textContent = fl ? 'Ecke weg' : 'Start neu';
+  $('#measClear').textContent = fl ? 'Alle löschen' : 'Ziele löschen';
+}
+function setMeasMode(m) {
+  if (!meas.on || m === meas.mode) return;
+  meas.mode = m; meas.wait = false; measModeUi(); drawMeasure();
+  if (m === 'strecke' && !meas.start) measInfo('Startpunkt (z. B. Hochsitz) in die Karte tippen');
+}
+function flTap(ll) {
+  if (meas.zu) { measInfo(flInfo() + '<br><small>Fläche ist geschlossen – „Ecke weg“ öffnet sie wieder.</small>'); return; }
+  const p = meas.pts;
+  // Tipp nahe der ersten Ecke schließt die Fläche
+  if (p.length >= 3) {
+    const a = map.latLngToContainerPoint([p[0].lat, p[0].lng]), b = map.latLngToContainerPoint(ll);
+    if (a.distanceTo(b) < 24) { flClose(); return; }
+  }
+  p.push({ lat: ll.lat, lng: ll.lng });
+  if (navigator.vibrate) navigator.vibrate(20);
+  drawMeasure();
+}
+function flClose() {
+  if (meas.pts.length < 3) return;
+  meas.zu = true; if (navigator.vibrate) navigator.vibrate([30, 40, 30]);
+  drawMeasure();
+}
+function flInfo() {
+  const p = meas.pts, n = p.length;
+  if (n < 3) return n === 0 ? '<b>Fläche:</b> erste Ecke in die Karte tippen' : `${n} Ecke${n > 1 ? 'n' : ''} · ${n === 2 ? `Seite <b>${distTxt(distM(p[0], p[1]))}</b> · ` : ''}weitere Ecke tippen`;
+  const m2 = areaM2(p.map(x => [x.lat, x.lng]));
+  let u = 0; for (let i = 0; i < n; i++) if (meas.zu || i < n - 1) u += distM(p[i], p[(i + 1) % n]);
+  if (!meas.zu) u += distM(p[n - 1], p[0]);
+  const ha = (m2 / 10000).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return `<b>${Math.round(m2).toLocaleString('de-DE')} m²</b> = <b>${ha} ha</b> · Umfang ${distTxt(u)} · ${n} Ecken`;
+}
+function drawFlaeche() {
+  const L0 = meas.layer, p = meas.pts, n = p.length, zu = meas.zu;
+  const ll = p.map(x => [x.lat, x.lng]);
+  if (n >= 3) L0.addLayer(L.polygon(ll, { color: '#ffd54a', weight: 0, fillColor: '#ffd54a', fillOpacity: zu ? .28 : .16, interactive: false }));
+  if (n >= 2) L0.addLayer(L.polyline(zu ? [...ll, ll[0]] : ll, { color: '#ffd54a', weight: 3, opacity: .95, interactive: false }));
+  if (n >= 3 && !zu) L0.addLayer(L.polyline([ll[n - 1], ll[0]], { color: '#ffd54a', weight: 2, opacity: .9, dashArray: '6 6', interactive: false }));
+  // Seitenlängen in der Mitte jeder Seite
+  const kanten = n < 2 ? 0 : (n >= 3 ? n : 1);
+  for (let i = 0; i < kanten; i++) {
+    const a = p[i], b = p[(i + 1) % n];
+    const m = L.marker([(a.lat + b.lat) / 2, (a.lng + b.lng) / 2], { interactive: false, opacity: 0, icon: L.divIcon({ className: '', iconSize: [0, 0] }) });
+    m.bindTooltip(distTxt(distM(a, b)), { permanent: true, direction: 'center', className: 'meas-edge' });
+    L0.addLayer(m);
+  }
+  p.forEach((x, i) => {
+    const cm = L.marker([x.lat, x.lng], { draggable: true, zIndexOffset: 950, icon: L.divIcon({ className: 'meas-c' + (i === 0 ? ' first' : ''), iconSize: [i === 0 ? 20 : 16, i === 0 ? 20 : 16], iconAnchor: [i === 0 ? 10 : 8, i === 0 ? 10 : 8], html: '<i></i>' }) });
+    cm.on('drag', e => { x.lat = e.latlng.lat; x.lng = e.latlng.lng; });
+    cm.on('dragend', () => drawMeasure());
+    cm.on('click', e => { L.DomEvent.stop(e); if (i === 0 && n >= 3 && !zu) flClose(); });
+    L0.addLayer(cm);
+  });
+  const hint = zu ? 'Ecken lassen sich verschieben' : n >= 3 ? 'gelbe Startecke antippen = Fläche schließen' : '';
+  measInfo(flInfo() + (hint ? `<br><small>${hint}</small>` : ''));
 }
 
 

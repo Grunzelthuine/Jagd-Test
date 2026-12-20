@@ -309,7 +309,13 @@ body.sheet-offen { overflow: hidden; }
 .meas-btns { display: flex; gap: 6px; }
 .meas-btns .btn { flex: 1; min-height: 38px; padding: 6px 8px; font-size: 13.5px; }
 .map.measuring { cursor: crosshair; }
-.map.measuring ~ .map-ctl-br { bottom: 118px; }
+.meas-mode button { flex: 1 1 0; min-height: 32px; padding: 4px 8px; font-size: 13.5px; }
+.meas-c { background: none; border: 0; }
+.meas-c i { display: block; width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 3px solid #ffb300; box-shadow: 0 1px 4px rgba(0,0,0,.5); }
+.meas-c.first i { background: #ffd54a; border-color: #fff; width: 20px; height: 20px; }
+.meas-edge { background: rgba(255,255,255,.92) !important; border: 0 !important; color: #22301d !important; font: 600 12px var(--sans) !important; padding: 1px 6px !important; border-radius: 6px !important; box-shadow: 0 1px 3px rgba(0,0,0,.3) !important; white-space: nowrap; }
+.meas-edge::before { display: none !important; }
+.map.measuring ~ .map-ctl-br { bottom: 178px; }
 .meas-start { background: none; border: 0; }
 .meas-start i { display: block; width: 22px; height: 22px; border-radius: 50%; background: #ffd54a; border: 3px solid #fff; box-shadow: 0 1px 5px rgba(0,0,0,.5); }
 .meas-t { background: none; border: 0; }

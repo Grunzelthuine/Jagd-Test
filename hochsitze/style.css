@@ -427,3 +427,12 @@ body.sheet-offen { overflow: hidden; }
 .hs-pin.lk.leer::before { content: '!'; position: absolute; left: -7px; top: -7px; width: 14px; height: 14px; border-radius: 50%; background: #b3261e; color: #fff; font: 700 10px/14px sans-serif; text-align: center; border: 1.5px solid #fff; }
 .lk-leer { margin-top: 8px; padding: 6px 10px; border-radius: 10px; background: var(--warn-soft, #f6dcd6); color: var(--warn); font-weight: 600; font-size: 14px; }
 .hist li i.w-leer { background: #b3261e; border-color: #b3261e; }
+
+/* Flurstücke (ab 1.16.0) */
+.kat-pop .leaflet-popup-content { margin: 10px 12px; font: 14px/1.35 var(--sans); min-width: 190px; }
+.kat-pop h4 { margin: 0 0 4px; font-size: 15px; }
+.kat-pop table { border-collapse: collapse; font-size: 13px; }
+.kat-pop td { padding: 1px 8px 1px 0; vertical-align: top; }
+.kat-pop td:first-child { color: var(--muted); }
+.kat-pop .rev { margin-top: 6px; font-weight: 600; }
+.kat-pop small { color: var(--muted); }

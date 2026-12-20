@@ -539,6 +539,7 @@ function initMap() {
   $('#labelBtn').onclick = () => { state.view.labels = !state.view.labels; saveView(); labels(); toast(state.view.labels ? 'Namen werden angezeigt' : 'Namen ausgeblendet', 1400); };
   labels();
   $('#fitBtn').onclick = () => fitAll(true);
+  initKataster();
   const ctl = () => {
     const zu = !!state.view.ctlZu;
     $('.map-ctl-tr').classList.toggle('collapsed', zu);
@@ -566,6 +567,7 @@ function setLayer(key, silent) {
   if (baseLayer) map.removeLayer(baseLayer);
   baseLayer = makeTiles(key).addTo(map);
   state.view.layer = key; saveView();
+  if (typeof katSync === 'function') katSync();
   if (!silent) {
     const n = $('#layerName'); n.textContent = LAYERS[key].name; n.hidden = false;
     clearTimeout(setLayer._t); setLayer._t = setTimeout(() => (n.hidden = true), 1400);
@@ -822,6 +824,105 @@ function drawFlaeche() {
   });
   const hint = zu ? 'Ecken lassen sich verschieben' : n >= 3 ? 'gelbe Startecke antippen = Fläche schließen' : '';
   measInfo(flInfo() + (hint ? `<br><small>${hint}</small>` : ''));
+}
+
+
+/* ================= Flurstücke (ab 1.16.0) – LGLN Niedersachsen OpenData, ALKIS-WMS, CC BY 4.0 ================= */
+const KAT_URL = 'https://opendata.lgln.niedersachsen.de/doorman/noauth/alkis_wms';
+const KAT_MINZOOM = 17;              // Dienst zeichnet nur bis Maßstab 1:5000
+let katLayer = null, katStil = '';
+function initKataster() {
+  $('#katBtn').onclick = () => {
+    state.view.kataster = !state.view.kataster; saveView(); katSync();
+    if (state.view.kataster) toast(map.getZoom() < KAT_MINZOOM ? 'Flurstücke an – zum Anzeigen näher heranzoomen' : 'Flurstücke an – Feld antippen für die Flurstücksangabe', 2600);
+    else toast('Flurstücke aus', 1400);
+  };
+  map.on('zoomend', katHinweis);
+  // kurz warten: hat der Tipp ein Fenster geöffnet (z. B. Freifläche), keine Abfrage
+  map.on('click', e => { if (!meas.on && state.view.kataster) setTimeout(() => { if ($('#sheet').hidden) katInfo(e.latlng); }, 60); });
+  katSync();
+}
+function katSync() {
+  if (!map || !$('#katBtn')) return;
+  const an = !!state.view.kataster;
+  $('#katBtn').classList.toggle('on', an);
+  const stil = (state.view.layer || 'luftbild') === 'luftbild' ? 'Gelb' : 'SW';
+  if (katLayer && (!an || stil !== katStil)) { map.removeLayer(katLayer); katLayer = null; }
+  if (an && !katLayer) {
+    katStil = stil;
+    katLayer = L.tileLayer.wms(KAT_URL + '?', {
+      layers: 'ALKIS', styles: stil, format: 'image/png', transparent: true, version: '1.3.0',
+      minZoom: KAT_MINZOOM, maxZoom: 20, zIndex: 5,
+      attribution: '© LGLN ' + new Date().getFullYear() + ', CC BY 4.0',
+    }).addTo(map);
+  }
+  katHinweis();
+}
+function katHinweis() {
+  const n = $('#layerName'); if (!n || !state.view.kataster) return;
+  if (map.getZoom() < KAT_MINZOOM) {
+    n.textContent = 'Flurstücke: näher heranzoomen'; n.hidden = false;
+    clearTimeout(setLayer._t); setLayer._t = setTimeout(() => (n.hidden = true), 1800);
+  }
+}
+/** Punkt in Reviergrenze? polys = [[outer, ...holes]] mit [lat,lng] */
+function imRevier(ll) {
+  const rv = state.data?.revier; if (!rv?.polys?.length) return null;
+  const inRing = r => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [yi, xi] = r[i], [yj, xj] = r[j]; if ((yi > ll.lat) !== (yj > ll.lat) && ll.lng < (xj - xi) * (ll.lat - yi) / (yj - yi) + xi) c = !c; } return c; };
+  return rv.polys.some(pl => inRing(pl[0]) && !pl.slice(1).some(inRing));
+}
+const KAT_FELDER = [
+  [/gemarkung.*(name|bez)|^gemarkung$/i, 'Gemarkung'], [/gemarkung.*(nummer|schl|kenn|nr)/i, 'Gemarkungs-Nr.'],
+  [/^flur$|flurnummer|^flur_?nr/i, 'Flur'], [/z(ae|ä)hler/i, 'Zähler'], [/nenner/i, 'Nenner'],
+  [/flurst(ue|ü)cks?kennzeichen|^fsk$|kennzeichen/i, 'Kennzeichen'], [/flurst(ue|ü)ck(snummer)?$|flstnr/i, 'Flurstück'],
+  [/amtliche_?fl|fl(ae|ä)che|area/i, 'Fläche'], [/gemeinde/i, 'Gemeinde'], [/kreis/i, 'Kreis'], [/lage|adresse|stra(ss|ß)e/i, 'Lage'],
+];
+function katParse(txt) {
+  const out = [];
+  try {
+    const doc = new DOMParser().parseFromString(txt, 'text/xml');
+    if (doc.querySelector('parsererror')) throw 0;
+    const leafs = [...doc.getElementsByTagName('*')].filter(e => !e.children.length && e.textContent.trim());
+    const attrs = [...doc.getElementsByTagName('*')].flatMap(e => [...e.attributes].filter(a => !/^xmlns|schemaLocation|srsName|^id$/i.test(a.name)).map(a => [a.name, a.value]));
+    const pairs = [...leafs.map(e => [e.localName, e.textContent.trim()]), ...attrs];
+    for (const [k, v] of pairs) {
+      if (v.length > 120 || /^[-\d.,\s]+$/.test(v) && v.split(/\s+/).length > 2) continue;   // Geometrie überspringen
+      out.push([k, v]);
+    }
+  } catch { /* kein XML */ }
+  return out;
+}
+function katTabelle(pairs) {
+  const seen = new Set(), rows = [];
+  for (const [re, label] of KAT_FELDER) {
+    const hit = pairs.find(([k]) => re.test(k) && !seen.has(k));
+    if (hit) { seen.add(hit[0]); let v = hit[1]; if (label === 'Fläche' && /^\d+(\.\d+)?$/.test(v)) v = areaTxt(+v) + (+v >= 10000 ? ` (${Math.round(+v).toLocaleString('de-DE')} m²)` : ''); rows.push([label, v]); }
+  }
+  const z = rows.find(r => r[0] === 'Zähler'), n = rows.find(r => r[0] === 'Nenner');
+  if (z && !rows.some(r => r[0] === 'Flurstück')) { z[0] = 'Flurstück'; z[1] = z[1] + (n && n[1] && n[1] !== '0' ? '/' + n[1] : ''); }
+  return rows.filter(r => r !== n);
+}
+async function katInfo(ll) {
+  if (map.getZoom() < KAT_MINZOOM - 1) { toast('Für die Flurstücksangabe näher heranzoomen', 1800); return; }
+  const rev = imRevier(ll);
+  const revTxt = rev == null ? '' : `<div class="rev">${rev ? '✓ liegt in der Reviergrenze' : '✕ außerhalb der Reviergrenze'}${state.data.revier.name ? ` <small>(${esc(state.data.revier.name)})</small>` : ''}</div>`;
+  const pop = L.popup({ className: 'kat-pop', maxWidth: 280, autoPanPadding: [20, 80] }).setLatLng(ll).setContent('<h4>Flurstück</h4><small>wird abgefragt …</small>' + revTxt).openOn(map);
+  const c = L.CRS.EPSG3857.project(ll), h = 10;
+  const q = new URLSearchParams({ SERVICE: 'WMS', VERSION: '1.3.0', REQUEST: 'GetFeatureInfo', LAYERS: 'ALKIS', QUERY_LAYERS: 'ALKIS', STYLES: '', CRS: 'EPSG:3857', BBOX: [c.x - h, c.y - h, c.x + h, c.y + h].map(v => v.toFixed(2)).join(','), WIDTH: 101, HEIGHT: 101, I: 50, J: 50, INFO_FORMAT: 'text/xml', FEATURE_COUNT: 5, FORMAT: 'image/png' });
+  let html;
+  try {
+    const r = await fetch(KAT_URL + '?' + q, { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const txt = await r.text();
+    const pairs = katParse(txt), rows = katTabelle(pairs);
+    katInfo.letzte = { txt: txt.slice(0, 4000), pairs };
+    if (rows.length) html = `<table>${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td><b>${esc(v)}</b></td></tr>`).join('')}</table>`;
+    else if (pairs.length) html = `<table>${pairs.slice(0, 12).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('')}</table>`;
+    else html = '<small>Kein Flurstück an dieser Stelle gefunden.</small>';
+  } catch (err) {
+    html = `<small>Abfrage beim LGLN nicht möglich (${esc(err.message || 'Netz')}). Die Grenzen auf der Karte bleiben sichtbar.</small>`;
+  }
+  pop.setContent(`<h4>Flurstück</h4>${html}${revTxt}<div><small>© LGLN ${new Date().getFullYear()}, CC BY 4.0</small></div>`);
 }
 
 

@@ -6,7 +6,7 @@
 <title>TEST Hochsitze</title>
 <meta name="theme-color" content="#1f4a24">
 <meta name="robots" content="noindex, nofollow, noarchive">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://server.arcgisonline.com https://tile.openstreetmap.org https://sgx.geodatenzentrum.de; font-src 'self' data:; connect-src 'self' https://*.workers.dev https://api.github.com https://api.brightsky.dev https://api.open-meteo.com https://raw.githubusercontent.com https://server.arcgisonline.com https://tile.openstreetmap.org https://sgx.geodatenzentrum.de; manifest-src 'self'; worker-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://opendata.lgln.niedersachsen.de https://server.arcgisonline.com https://tile.openstreetmap.org https://sgx.geodatenzentrum.de; font-src 'self' data:; connect-src 'self' https://opendata.lgln.niedersachsen.de https://*.workers.dev https://api.github.com https://api.brightsky.dev https://api.open-meteo.com https://raw.githubusercontent.com https://server.arcgisonline.com https://tile.openstreetmap.org https://sgx.geodatenzentrum.de; manifest-src 'self'; worker-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -51,6 +51,9 @@
       </button>
       <button class="map-btn" id="labelBtn" aria-label="Namen ein-/ausblenden" title="Namen ein/aus">
         <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V5h16v2M12 5v14M9 19h6"/></svg>
+      </button>
+      <button class="map-btn" id="katBtn" aria-label="Flurstücke ein/aus" title="Flurstücke (Kataster)">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M3 5h8v7H3zM11 5h10v5H11zM3 12h6v7H3zM9 12h12v7H9z" /></svg>
       </button>
       <button class="map-btn" id="scentBtn" aria-label="Witterungsfahnen ein/aus" title="Witterungsfahnen">
         <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="5.5" cy="12" r="2"/><path d="M8 12 20 6.5v11Z" stroke-dasharray="2.5 2"/></svg>

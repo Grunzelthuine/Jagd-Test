@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '1.16.0';
+const APP_VERSION = '1.16.1';
 /* Einstellungen je Installation (config.js): Konten-Server, Test-Umgebung */
 const CONF = self.JAGD_CFG || {};
 const LSP = CONF.lsPrefix || '';
@@ -762,7 +762,7 @@ function drawMeasure() {
   measInfo(`Start: <b>${esc(st.label)}</b>${last ? ` · letztes Ziel <b>${distTxt(distM(st, last))}</b> · Ziel antippen = weg` : ' · Ziel in die Karte tippen'}`);
 }
 
-/* ---- Fläche messen (ab 1.16.0): Ecken antippen, Seitenlängen + Fläche in m²/ha – nichts wird gespeichert ---- */
+/* ---- Fläche messen (ab 1.16.1): Ecken antippen, Seitenlängen + Fläche in m²/ha – nichts wird gespeichert ---- */
 function measModeUi() {
   const fl = meas.mode === 'flaeche';
   document.querySelectorAll('#measMode button').forEach(b => b.classList.toggle('on', b.dataset.m === meas.mode));
@@ -827,7 +827,7 @@ function drawFlaeche() {
 }
 
 
-/* ================= Flurstücke (ab 1.16.0) – LGLN Niedersachsen OpenData, ALKIS-WMS, CC BY 4.0 ================= */
+/* ================= Flurstücke (ab 1.16.1) – LGLN Niedersachsen OpenData, ALKIS-WMS, CC BY 4.0 ================= */
 const KAT_URL = 'https://opendata.lgln.niedersachsen.de/doorman/noauth/alkis_wms';
 const KAT_MINZOOM = 17;              // Dienst zeichnet nur bis Maßstab 1:5000
 let katLayer = null, katStil = '';
